@@ -1,0 +1,794 @@
+{% extends 'base.html' %}
+{% block title %}Results - EchoMind{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+{% endblock %}
+{% block content %}
+<section class="py-12 md:py-20 relative bg-brand-light dark:bg-brand-dark transition-colors">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+
+        <div class="text-center mb-12">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">Analysis Pipeline</h1>
+            <p class="text-gray-600 dark:text-gray-400 mb-6">Processing your uploaded file step-by-step.</p>
+
+            <div
+                class="inline-flex items-center bg-white dark:bg-[#0F1014] border border-gray-200 dark:border-white/10 rounded-xl px-4 py-2 shadow-sm">
+                <label for="output-language" class="text-sm font-medium text-gray-700 dark:text-gray-300 mr-3">Output
+                    Language:</label>
+                <select id="output-language"
+                    class="text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-gray-800 dark:text-white outline-none">
+                    <option value="Default">Default</option>
+                    <option value="English">English</option>
+                    <option value="Hindi">Hindi</option>
+                    <option value="Urdu">Urdu</option>
+                </select>
+            </div>
+        </div>
+
+        {% if past_conversation %}
+        <div
+            class="bg-white dark:bg-brand-card p-6 rounded-2xl border border-gray-200 dark:border-white/5 shadow-lg mb-8 transition-all">
+            <h2 class="text-xl font-semibold text-gray-800 dark:text-white mb-4"><i
+                    class="fa-solid fa-play-circle text-purple-500 mr-2"></i>Replay File: {{ past_conversation.file_name
+                }}</h2>
+            <div
+                class="w-full bg-gray-50 dark:bg-[#0F1014] rounded-xl overflow-hidden flex items-center justify-center p-4 border border-gray-200 dark:border-white/5">
+                {% set ext = past_conversation.file_name.rsplit('.', 1)[-1].lower() if '.' in
+                past_conversation.file_name else '' %}
+                {% if ext in ['mp3', 'wav', 'm4a', 'flac', 'aac'] %}
+                <audio controls class="w-full max-w-2xl mt-4 mb-4">
+                    <source src="{{ url_for('api.serve_file', conversation_id=past_conversation.id) }}">
+                    Your browser does not support the audio element.
+                </audio>
+                {% elif ext in ['mp4', 'mov', 'mkv', 'avi'] %}
+                <video controls class="w-full max-w-3xl rounded-lg">
+                    <source src="{{ url_for('api.serve_file', conversation_id=past_conversation.id) }}">
+                    Your browser does not support the video element.
+                </video>
+                {% else %}
+                <div class="w-full max-w-4xl max-h-96 overflow-y-auto text-sm text-gray-700 dark:text-gray-300">
+                    <iframe src="{{ url_for('api.serve_file', conversation_id=past_conversation.id) }}"
+                        class="w-full h-96 border-0 bg-white" title="Document viewer"></iframe>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div id="capture-report">
+            <!-- STEP 1: TRANSCRIPTION -->
+            <div id="step-transcription"
+                class="bg-white dark:bg-brand-card p-8 rounded-2xl border border-gray-200 dark:border-white/5 shadow-lg mb-8 transition-all">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center">
+                            <i class="fa-solid fa-file-lines text-purple-600 dark:text-purple-400"></i>
+                        </div>
+                        <h2 class="text-xl font-semibold text-gray-800 dark:text-white">1. Raw Transcription</h2>
+                    </div>
+                    <div id="transcribe-status"
+                        class="text-sm font-medium text-blue-500 dark:text-blue-400 animate-pulse">Processing...</div>
+                </div>
+                <div id="transcribe-content"
+                    class="bg-gray-50 dark:bg-[#0F1014] p-5 rounded-xl border border-gray-200 dark:border-white/5 text-gray-800 dark:text-gray-300 text-sm leading-relaxed max-h-64 overflow-y-auto hidden">
+                    <!-- Content injected via JS -->
+                </div>
+
+                <!-- Generate Diarization Action (Initially Hidden) -->
+                <div id="diarize-action" class="mt-6 flex justify-end hidden html2pdf__unselectable">
+                    <button id="btn-start-diarize"
+                        class="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white px-6 py-2 rounded-lg font-semibold shadow-lg transition-transform hover:-translate-y-0.5 flex items-center gap-2">
+                        <i class="fa-solid fa-users"></i> Generate Diarization
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 2: DIARIZATION -->
+            <div id="step-diarization"
+                class="bg-white dark:bg-brand-card p-8 rounded-2xl border border-gray-200 dark:border-white/5 shadow-lg mb-8 opacity-50 grayscale transition-all pointer-events-none">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+                            <i class="fa-solid fa-users text-blue-600 dark:text-blue-400"></i>
+                        </div>
+                        <h2 class="text-xl font-semibold text-gray-800 dark:text-white">2. Speaker Diarization</h2>
+                    </div>
+                    <div id="diarize-status" class="text-sm font-medium text-gray-500">Awaiting user action</div>
+                </div>
+                <!-- WhatsApp Style Chat UI -->
+                <div id="diarize-content"
+                    class="bg-gray-100 dark:bg-[#0F1014] p-5 rounded-xl border border-gray-200 dark:border-white/5 text-gray-800 dark:text-gray-300 text-sm leading-relaxed max-h-96 overflow-y-auto hidden flex flex-col space-y-4">
+                    <!-- Content injected via JS -->
+                </div>
+
+                <!-- Generate Summary Action (Initially Hidden) -->
+                <div id="summary-action" class="mt-6 flex flex-col items-end hidden html2pdf__unselectable">
+                    <div
+                        class="mb-4 bg-gray-50 dark:bg-[#0F1014] p-4 rounded-xl border border-gray-200 dark:border-white/5 flex flex-wrap gap-4 items-center">
+                        <span class="text-sm font-semibold text-gray-700 dark:text-gray-300">Customize Your
+                            Summary:</span>
+                        <select id="summary-length"
+                            class="text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-gray-800 dark:text-white outline-none">
+                            <option value="Detailed">Detailed</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Short">Short</option>
+                        </select>
+                        <select id="summary-type"
+                            class="text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-gray-800 dark:text-white outline-none">
+                            <option value="Paragraph">Paragraph</option>
+                            <option value="Bullet Points">Bullet Points</option>
+                            <option value="Key Insights">Key Insights</option>
+                            <option value="Action Items / Meeting Minutes">Action Items / Meeting Minutes</option>
+                        </select>
+                    </div>
+                    <button id="btn-start-summary"
+                        class="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white px-6 py-2 rounded-lg font-semibold shadow-lg transition-transform hover:-translate-y-0.5 flex items-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Summary
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 3: SUMMARY & INSIGHTS -->
+            <div id="step-summary"
+                class="bg-white dark:bg-brand-card p-8 rounded-2xl border border-gray-200 dark:border-white/5 shadow-lg opacity-50 grayscale transition-all pointer-events-none">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+                            <i class="fa-solid fa-chart-pie text-emerald-600 dark:text-emerald-400"></i>
+                        </div>
+                        <h2 class="text-xl font-semibold text-gray-800 dark:text-white">3. Summary & Insights</h2>
+                    </div>
+                    <!-- Action Controls -->
+                    <div class="flex items-center gap-3 html2pdf__unselectable">
+                        <div class="relative group hidden" id="download-group">
+                            <button
+                                class="bg-emerald-100 dark:bg-emerald-600/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-600 dark:hover:text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 border border-emerald-500/50">
+                                <i class="fa-solid fa-cloud-arrow-down"></i> Export Report
+                            </button>
+                            <div
+                                class="absolute right-0 mt-2 w-36 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-white/10 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 overflow-hidden">
+                                <button id="btn-download-pdf"
+                                    class="w-full text-left px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-file-pdf text-red-500"></i> As PDF
+                                </button>
+                                <button id="btn-download-txt"
+                                    class="w-full text-left px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm flex items-center gap-2">
+                                    <i class="fa-solid fa-file-lines text-blue-500"></i> As TXT
+                                </button>
+                            </div>
+                        </div>
+                        <div id="summary-status" class="text-sm font-medium text-gray-500">Awaiting user action</div>
+                    </div>
+                </div>
+
+                <div id="summary-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6 hidden">
+                    <!-- Cards container -->
+                    <div class="space-y-6">
+                        <div
+                            class="bg-gray-50 dark:bg-[#0F1014] p-5 rounded-xl border border-gray-200 dark:border-white/5">
+                            <h3 class="text-emerald-600 dark:text-emerald-400 font-semibold mb-2">Executive Summary</h3>
+                            <p id="insight-summary" class="text-sm text-gray-800 dark:text-gray-300 leading-relaxed">
+                            </p>
+                        </div>
+
+                        <div
+                            class="bg-gray-50 dark:bg-[#0F1014] p-5 rounded-xl border border-gray-200 dark:border-white/5">
+                            <h3 class="text-emerald-600 dark:text-emerald-400 font-semibold mb-3">Key Takeaways</h3>
+                            <ul id="insight-bullets"
+                                class="list-none space-y-2 text-sm text-gray-800 dark:text-gray-300">
+                                <!-- Injected -->
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Chart container -->
+                    <div
+                        class="bg-gray-50 dark:bg-[#0F1014] p-5 rounded-xl border border-gray-200 dark:border-white/5 flex flex-col items-center">
+                        <h3 class="text-emerald-600 dark:text-emerald-400 font-semibold mb-3 self-start">AI Evaluation
+                            Metrics</h3>
+                        <div class="relative h-48 w-full flex items-center justify-center mb-6">
+                            <canvas id="metricsChart"></canvas>
+                        </div>
+                        <div class="w-full">
+                            <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Top Emotion
+                                Keywords</h4>
+                            <div id="emotion-badges" class="flex flex-wrap gap-2">
+                                <!-- Status Badges injected here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RAG Q&A SECTION -->
+        <div id="rag-container"
+            class="mt-12 pt-8 border-t border-gray-200 dark:border-white/5 opacity-50 grayscale pointer-events-none transition-all hidden">
+            <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+                <i class="fa-solid fa-comments text-indigo-500 dark:text-indigo-400 mr-2"></i> Ask Questions About This
+                Conversation
+            </h3>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Use semantic search to query specific details
+                instantly from your documents.</p>
+
+            <div class="flex gap-3">
+                <input type="text" id="ragInput" placeholder="E.g. What were the main risks discussed?"
+                    class="flex-grow bg-white dark:bg-[#0F1014] border border-gray-300 dark:border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-white transition-colors shadow-sm">
+                <button id="askBtn"
+                    class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 font-semibold rounded-xl shadow-lg transition-transform hover:-translate-y-0.5 flex flex-shrink-0 items-center justify-center min-w-[120px]">
+                    <span id="askText">Ask</span>
+                    <i id="askSpinner" class="fa-solid fa-circle-notch fa-spin hidden ml-2"></i>
+                </button>
+            </div>
+
+            <div id="ragAnswerBox"
+                class="hidden mt-6 bg-indigo-50 dark:bg-indigo-900/20 border-l-4 border-indigo-500 p-6 rounded-r-xl shadow-md">
+                <h4 class="font-bold text-indigo-800 dark:text-indigo-300 mb-2">AI Answer</h4>
+                <p id="ragAnswerText"
+                    class="text-indigo-900 dark:text-indigo-100/90 text-sm leading-relaxed whitespace-pre-line"></p>
+            </div>
+            <p id="ragError" class="text-red-500 dark:text-red-400 text-sm mt-3 hidden"></p>
+        </div>
+
+    </div>
+</section>
+
+<style>
+    /* Bubble CSS logic */
+    .bubble-left {
+        align-self: flex-start;
+        background-color: #E2E8F0;
+        /* Light gray */
+        color: #1F2937;
+        border-bottom-left-radius: 0;
+    }
+
+    .dark .bubble-left {
+        background-color: #1F2937;
+        /* Dark gray */
+        color: #F3F4F6;
+    }
+
+    .bubble-right {
+        align-self: flex-end;
+        background-color: #8B5CF6;
+        /* Purple */
+        color: #FFFFFF;
+        border-bottom-right-radius: 0;
+    }
+</style>
+
+<script id="past-conversation-data" type="application/json">
+{{ past_conversation | tojson | safe if past_conversation else 'null' }}
+</script>
+<script>
+    const pastDataElement = document.getElementById('past-conversation-data');
+    const pastData = pastDataElement && pastDataElement.textContent.trim() !== 'null' ? JSON.parse(pastDataElement.textContent) : null;
+
+    document.addEventListener("DOMContentLoaded", () => {
+        if (pastData && pastData.transcription) {
+            renderPastData(pastData);
+        } else {
+            startTranscription();
+        }
+
+
+        document.getElementById('btn-start-diarize').addEventListener('click', () => {
+            startDiarization();
+        });
+
+        document.getElementById('btn-start-summary').addEventListener('click', () => {
+            startSummary();
+        });
+    });
+
+    function renderPastData(data) {
+        // TRANSCRIPTION
+        const transStatus = document.getElementById('transcribe-status');
+        const transContent = document.getElementById('transcribe-content');
+        transStatus.textContent = "Loaded from History";
+        transStatus.className = "text-sm font-medium text-purple-600 dark:text-purple-400";
+        transContent.innerText = data.transcription || "No transcription available";
+        transContent.classList.remove('hidden');
+
+        // Activate Diarization section
+        const dAction = document.getElementById('diarize-action');
+        dAction.classList.add('hidden');
+
+        const stepD = document.getElementById('step-diarization');
+        stepD.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+
+        // DIARIZATION
+        if (data.diarization) {
+            const diaStatus = document.getElementById('diarize-status');
+            const diaContent = document.getElementById('diarize-content');
+
+            diaStatus.textContent = "Loaded from History";
+            diaStatus.className = "text-sm font-medium text-purple-600 dark:text-purple-400";
+
+            diaContent.innerHTML = '';
+            const lines = data.diarization.split('\n').filter(line => line.trim() !== '');
+            let speaker1Name = null;
+
+            lines.forEach((line) => {
+                const separatorIndex = line.indexOf(':');
+                if (separatorIndex === -1) {
+                    const div = document.createElement('div');
+                    div.className = "text-center text-xs text-gray-400 my-2";
+                    div.innerText = line;
+                    diaContent.appendChild(div);
+                    return;
+                }
+
+                const speaker = line.substring(0, separatorIndex).trim();
+                const text = line.substring(separatorIndex + 1).trim();
+                if (!speaker1Name) speaker1Name = speaker;
+
+                const isSpeaker1 = (speaker === speaker1Name);
+                const bubbleContainer = document.createElement('div');
+                bubbleContainer.className = `max-w-[80%] rounded-2xl px-5 py-3 shadow-sm ${isSpeaker1 ? 'bubble-left' : 'bubble-right'}`;
+
+                const nameSpan = document.createElement('div');
+                nameSpan.className = `text-xs font-bold mb-1 opacity-70 ${!isSpeaker1 ? 'text-right' : ''}`;
+                nameSpan.innerText = speaker;
+
+                const textSpan = document.createElement('div');
+                textSpan.className = "text-sm font-medium";
+                textSpan.innerText = text;
+
+                bubbleContainer.appendChild(nameSpan);
+                bubbleContainer.appendChild(textSpan);
+                diaContent.appendChild(bubbleContainer);
+            });
+            diaContent.classList.remove('hidden');
+        } else {
+            dAction.classList.remove('hidden');
+            return;
+        }
+
+        // Activate Summary
+        const sAction = document.getElementById('summary-action');
+        sAction.classList.add('hidden');
+
+        const stepS = document.getElementById('step-summary');
+        stepS.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+
+        if (data.summary) {
+            const sumStatus = document.getElementById('summary-status');
+            const sumGrid = document.getElementById('summary-grid');
+
+            sumStatus.textContent = "Loaded from History";
+            sumStatus.className = "text-sm font-medium text-purple-600 dark:text-purple-400";
+            sumGrid.classList.remove('hidden');
+
+            document.getElementById('insight-summary').innerText = data.summary;
+
+            const list = document.getElementById('insight-bullets');
+            list.innerHTML = '';
+            (data.insights || []).forEach(item => {
+                const li = document.createElement('li');
+                li.className = "flex items-start gap-2";
+                li.innerHTML = `<i class="fa-solid fa-check text-emerald-500 mt-1 flex-shrink-0"></i><span>${item}</span>`;
+                list.appendChild(li);
+            });
+
+            renderChart({ "Engagement": 50, "Clarity": 50, "Sentiment": 50 });
+
+            const badgesDiv = document.getElementById('emotion-badges');
+            badgesDiv.innerHTML = '';
+            if (data.sentiment) {
+                const pos = data.sentiment.positive || [];
+                const neg = data.sentiment.negative || [];
+                const neu = data.sentiment.neutral || [];
+
+                pos.forEach(w => {
+                    badgesDiv.innerHTML += `<span class="px-2 py-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 text-xs rounded-md border border-emerald-200 dark:border-emerald-800/50">${w}</span>`;
+                });
+                neg.forEach(w => {
+                    badgesDiv.innerHTML += `<span class="px-2 py-1 bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 text-xs rounded-md border border-rose-200 dark:border-rose-800/50">${w}</span>`;
+                });
+                neu.forEach(w => {
+                    badgesDiv.innerHTML += `<span class="px-2 py-1 bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-400 text-xs rounded-md border border-gray-300 dark:border-gray-700">${w}</span>`;
+                });
+            }
+
+            document.getElementById('download-group').classList.remove('hidden');
+            document.getElementById('rag-container').classList.remove('hidden', 'opacity-50', 'grayscale', 'pointer-events-none');
+        } else {
+            sAction.classList.remove('hidden');
+        }
+    }
+
+    async function startTranscription() {
+        const status = document.getElementById('transcribe-status');
+        const content = document.getElementById('transcribe-content');
+        const action = document.getElementById('diarize-action');
+        const lang = document.getElementById('output-language') ? document.getElementById('output-language').value : 'Default';
+
+        try {
+            const res = await fetch("{{ url_for('api.api_transcribe') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ language: lang })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                status.textContent = "Completed";
+                status.className = "text-sm font-medium text-green-600 dark:text-green-400";
+                content.innerText = data.transcript;
+                content.classList.remove('hidden');
+
+                action.classList.remove('hidden');
+                const nextStep = document.getElementById('step-diarization');
+                nextStep.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+            } else {
+                status.innerHTML = `Error: ${data.error || 'Network Error'} <button onclick="startTranscription()" class="ml-2 underline hover:text-purple-600 font-bold">Retry</button>`;
+                status.className = "text-sm font-medium text-red-500";
+            }
+        } catch (e) {
+            status.innerHTML = `Network Error <button onclick="startTranscription()" class="ml-2 underline hover:text-purple-600 font-bold">Retry</button>`;
+            status.className = "text-sm font-medium text-red-500";
+        }
+    }
+
+    async function startDiarization() {
+        document.getElementById('diarize-action').classList.add('hidden');
+
+        const status = document.getElementById('diarize-status');
+        const content = document.getElementById('diarize-content');
+        const action = document.getElementById('summary-action');
+        const lang = document.getElementById('output-language') ? document.getElementById('output-language').value : 'Default';
+
+        status.textContent = "Processing...";
+        status.className = "text-sm font-medium text-blue-500 dark:text-blue-400 animate-pulse";
+
+        try {
+            const res = await fetch("{{ url_for('api.api_diarize') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ language: lang })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                status.textContent = "Completed";
+                status.className = "text-sm font-medium text-green-600 dark:text-green-400";
+
+                // Formatter for Chat Bubble UI
+                content.innerHTML = '';
+                const lines = data.diarized.split('\n').filter(line => line.trim() !== '');
+
+                let speaker1Name = null;
+
+                lines.forEach((line) => {
+                    const separatorIndex = line.indexOf(':');
+                    if (separatorIndex === -1) {
+                        // Just regular text, append to latest bubble if needed or center
+                        const div = document.createElement('div');
+                        div.className = "text-center text-xs text-gray-400 my-2";
+                        div.innerText = line;
+                        content.appendChild(div);
+                        return;
+                    }
+
+                    const speaker = line.substring(0, separatorIndex).trim();
+                    const text = line.substring(separatorIndex + 1).trim();
+
+                    if (!speaker1Name) speaker1Name = speaker;
+
+                    const isSpeaker1 = (speaker === speaker1Name);
+
+                    const bubbleContainer = document.createElement('div');
+                    bubbleContainer.className = `max-w-[80%] rounded-2xl px-5 py-3 shadow-sm ${isSpeaker1 ? 'bubble-left' : 'bubble-right'}`;
+
+                    const nameSpan = document.createElement('div');
+                    nameSpan.className = `text-xs font-bold mb-1 opacity-70 ${!isSpeaker1 ? 'text-right' : ''}`;
+                    nameSpan.innerText = speaker;
+
+                    const textSpan = document.createElement('div');
+                    textSpan.className = "text-sm font-medium";
+                    textSpan.innerText = text;
+
+                    bubbleContainer.appendChild(nameSpan);
+                    bubbleContainer.appendChild(textSpan);
+
+                    content.appendChild(bubbleContainer);
+                });
+
+                content.classList.remove('hidden');
+
+                action.classList.remove('hidden');
+                const nextStep = document.getElementById('step-summary');
+                nextStep.classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+            } else {
+                status.innerHTML = `Error: ${data.error || 'Network Error'} <button onclick="startDiarization()" class="ml-2 underline hover:text-purple-600 font-bold">Retry</button>`;
+                status.className = "text-sm font-medium text-red-500";
+                document.getElementById('diarize-action').classList.remove('hidden');
+            }
+        } catch (e) {
+            status.innerHTML = `Network Error <button onclick="startDiarization()" class="ml-2 underline hover:text-purple-600 font-bold">Retry</button>`;
+            status.className = "text-sm font-medium text-red-500";
+            document.getElementById('diarize-action').classList.remove('hidden');
+        }
+    }
+
+    async function startSummary() {
+        document.getElementById('summary-action').classList.add('hidden');
+
+        const status = document.getElementById('summary-status');
+        const grid = document.getElementById('summary-grid');
+        const lang = document.getElementById('output-language') ? document.getElementById('output-language').value : 'Default';
+        const sumLength = document.getElementById('summary-length') ? document.getElementById('summary-length').value : 'Detailed';
+        const sumType = document.getElementById('summary-type') ? document.getElementById('summary-type').value : 'Paragraph';
+
+        status.textContent = "Summarizing via LLM...";
+        status.className = "text-sm font-medium text-blue-500 dark:text-blue-400 animate-pulse";
+
+        try {
+            const res = await fetch("{{ url_for('api.api_summarize') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    language: lang,
+                    summary_length: sumLength,
+                    summary_type: sumType
+                })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                status.textContent = "Completed";
+                status.className = "text-sm font-medium text-green-600 dark:text-green-400";
+                grid.classList.remove('hidden');
+
+                document.getElementById('insight-summary').innerText = data.summary;
+
+                const list = document.getElementById('insight-bullets');
+                list.innerHTML = '';
+                (data.key_insights || []).forEach(item => {
+                    const li = document.createElement('li');
+                    li.className = "flex items-start gap-2";
+                    li.innerHTML = `<i class="fa-solid fa-check text-emerald-500 mt-1 flex-shrink-0"></i><span>${item}</span>`;
+                    list.appendChild(li);
+                });
+
+                // Draw Chart
+                renderChart(data.metrics || { "Engagement": 50, "Clarity": 50, "Sentiment": 50 });
+
+                // Render Emotion Keywords
+                const badgesDiv = document.getElementById('emotion-badges');
+                badgesDiv.innerHTML = '';
+                if (data.emotion_keywords) {
+                    const pos = data.emotion_keywords.positive || [];
+                    const neg = data.emotion_keywords.negative || [];
+                    const neu = data.emotion_keywords.neutral || [];
+
+                    pos.forEach(w => {
+                        badgesDiv.innerHTML += `<span class="px-2 py-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 text-xs rounded-md border border-emerald-200 dark:border-emerald-800/50">${w}</span>`;
+                    });
+                    neg.forEach(w => {
+                        badgesDiv.innerHTML += `<span class="px-2 py-1 bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 text-xs rounded-md border border-rose-200 dark:border-rose-800/50">${w}</span>`;
+                    });
+                    neu.forEach(w => {
+                        badgesDiv.innerHTML += `<span class="px-2 py-1 bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-400 text-xs rounded-md border border-gray-300 dark:border-gray-700">${w}</span>`;
+                    });
+                }
+
+                document.getElementById('download-group').classList.remove('hidden');
+
+            } else {
+                status.innerHTML = `Error: ${data.error || 'Network Error'} <button onclick="startSummary()" class="ml-2 underline hover:text-purple-600 font-bold">Retry</button>`;
+                status.className = "text-sm font-medium text-red-500";
+                document.getElementById('summary-action').classList.remove('hidden');
+            }
+            document.getElementById('rag-container').classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('rag-container').classList.remove('opacity-50', 'grayscale', 'pointer-events-none');
+            }, 500);
+        } catch (e) {
+            status.innerHTML = `Network Error <button onclick="startSummary()" class="ml-2 underline hover:text-purple-600 font-bold">Retry</button>`;
+            status.className = "text-sm font-medium text-red-500";
+            document.getElementById('summary-action').classList.remove('hidden');
+        }
+    }
+
+    function renderChart(metrics) {
+        // Fallback for missing keys
+        const engagement = metrics.Engagement || metrics.engagement || 50;
+        const clarity = metrics.Clarity || metrics.clarity || 50;
+        const sentiment = metrics.Sentiment || metrics.sentiment || 50;
+
+        const cleanMetrics = { "Engagement": engagement, "Clarity": clarity, "Sentiment": sentiment };
+
+        const ctx = document.getElementById('metricsChart').getContext('2d');
+        const isDark = document.documentElement.classList.contains('dark');
+        const gridColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+        const tickColor = isDark ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.5)';
+
+        new Chart(ctx, {
+            type: 'polarArea',
+            data: {
+                labels: Object.keys(cleanMetrics),
+                datasets: [{
+                    label: 'Score (1-100)',
+                    data: Object.values(cleanMetrics),
+                    backgroundColor: [
+                        'rgba(139, 92, 246, 0.6)',
+                        'rgba(59, 130, 246, 0.6)',
+                        'rgba(16, 185, 129, 0.6)'
+                    ],
+                    borderColor: [
+                        'rgba(139, 92, 246, 1)',
+                        'rgba(59, 130, 246, 1)',
+                        'rgba(16, 185, 129, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        grid: { color: gridColor },
+                        angleLines: { color: gridColor },
+                        ticks: { color: tickColor, z: 1, backdropColor: 'transparent', stepSize: 20 },
+                        suggestedMin: 0,
+                        suggestedMax: 100
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: { color: isDark ? '#9CA3AF' : '#4B5563' }
+                    }
+                }
+            }
+        });
+    }
+
+    // RAG Initialization and Logic
+    document.getElementById('askBtn').addEventListener('click', async () => {
+        const inputField = document.getElementById('ragInput');
+        const question = inputField.value.trim();
+        if (!question) return;
+
+        const askBtn = document.getElementById('askBtn');
+        const askSpinner = document.getElementById('askSpinner');
+        const askText = document.getElementById('askText');
+        const answerBox = document.getElementById('ragAnswerBox');
+        const answerText = document.getElementById('ragAnswerText');
+        const errorBox = document.getElementById('ragError');
+
+        errorBox.classList.add('hidden');
+        answerBox.classList.add('hidden');
+
+        askText.textContent = "Searching...";
+        askSpinner.classList.remove('hidden');
+        askBtn.disabled = true;
+
+        try {
+            const res = await fetch("{{ url_for('api.api_ask') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question: question,
+                    conversation_id: pastData ? pastData.id : null,
+                    language: document.getElementById('output-language') ? document.getElementById('output-language').value : 'Default'
+                })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                answerText.textContent = data.answer;
+                answerBox.classList.remove('hidden');
+            } else {
+                throw new Error(data.error || "Failed finding answer.");
+            }
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.classList.remove('hidden');
+        } finally {
+            askSpinner.classList.add('hidden');
+            askText.textContent = "Ask";
+            askBtn.disabled = false;
+        }
+    });
+
+    // TXT Download Logic
+    document.getElementById('btn-download-txt').addEventListener('click', () => {
+        const transcript = document.getElementById('transcribe-content').innerText || "Not Available";
+        const diarizationRaw = Array.from(document.querySelectorAll('#diarize-content .bubble-left, #diarize-content .bubble-right, #diarize-content .text-center'))
+            .map(el => el.innerText.replace('\n', ': ')).join('\n') || "Not Available";
+        const summary = document.getElementById('insight-summary').innerText || "Not Available";
+
+        const insights = [];
+        document.querySelectorAll('#insight-bullets li span').forEach(el => insights.push(el.innerText));
+        const insightsText = insights.length > 0 ? insights.map(i => "- " + i).join("\n") : "Not Available";
+
+        const textContent = `=========================================
+ECHO MIND - DETAILED ANALYSIS REPORT
+=========================================
+
+--- EXECUTIVE SUMMARY ---
+${summary}
+
+--- KEY TAKEAWAYS ---
+${insightsText}
+
+--- SPEAKER DIARIZATION ---
+${diarizationRaw}
+
+--- RAW TRANSCRIPT ---
+${transcript}
+        `;
+
+        const blob = new Blob([textContent], { type: "text/plain" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "EchoMind_Report.txt";
+        document.body.appendChild(a);
+        a.click();
+
+        setTimeout(() => {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }, 100);
+    });
+
+    // PDF Download Logic calling Python Backend
+    document.getElementById('btn-download-pdf').addEventListener('click', async () => {
+        const btnText = document.getElementById('btn-download-pdf').innerHTML;
+        document.getElementById('btn-download-pdf').innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-red-500"></i> Generating...`;
+
+        const transcript = document.getElementById('transcribe-content').innerText || "Not Available";
+        const diarizationRaw = Array.from(document.querySelectorAll('#diarize-content .bubble-left, #diarize-content .bubble-right, #diarize-content .text-center'))
+            .map(el => el.innerText.replace('\n', ': ')).join('\n') || "Not Available";
+        const summary = document.getElementById('insight-summary').innerText || "Not Available";
+
+        const insights = [];
+        document.querySelectorAll('#insight-bullets li span').forEach(el => insights.push(el.innerText));
+
+        try {
+            const res = await fetch("{{ url_for('api.api_generate_pdf') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    transcript: transcript,
+                    diarization: diarizationRaw,
+                    summary: summary,
+                    insights: insights
+                })
+            });
+
+            if (res.ok) {
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = 'EchoMind_Report.pdf';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                }, 100);
+            } else {
+                alert("Failed to generate PDF.");
+            }
+        } catch (e) {
+            alert("Network error generating PDF.");
+        } finally {
+            document.getElementById('btn-download-pdf').innerHTML = btnText;
+        }
+    });
+
+</script>
+{% endblock %}

@@ -205,3 +205,22 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Project Specific
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.env.*
+venv/
+env/
+uploads/
+*.db
+instance/
+node_modules/
+.DS_Store
+*.log
+*.sqlite3
+*.pdf
+*.txt

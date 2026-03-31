@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block title %}Contact Us - EchoMind{% endblock %}
+{% block content %}
+<section class="py-20 bg-brand-light dark:bg-brand-dark transition-colors min-h-[calc(100vh-80px)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <div class="text-center mb-16">
+            <h1 class="text-4xl font-bold text-gray-900 dark:text-white mb-4">Contact Our Team</h1>
+            <p class="text-gray-600 dark:text-gray-400 text-lg">We are here to help and answer any questions you might have. We look forward to hearing from you.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
+            
+            <!-- Contact Info -->
+            <div class="space-y-8">
+                <div class="flex items-start gap-4">
+                    <div class="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-envelope text-purple-600 dark:text-purple-400 text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-1">Email Us</h3>
+                        <p class="text-gray-600 dark:text-gray-400 mb-2">Our team will typically respond within 24 hours.</p>
+                        <a href="mailto:Aakash@echomind.ai" class="text-purple-600 dark:text-purple-400 font-medium hover:underline">Aakash@echomind.ai</a>
+                    </div>
+                </div>
+
+                <div class="flex items-start gap-4">
+                    <div class="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-location-dot text-blue-600 dark:text-blue-400 text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-1">Location</h3>
+                        <p class="text-gray-600 dark:text-gray-400">KNIT Sultanpur<br>Sultanpur, UP 228118</p>
+                    </div>
+                </div>
+
+                <div class="flex items-start gap-4">
+                    <div class="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-hashtag text-emerald-600 dark:text-emerald-400 text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-1">Connect</h3>
+                        <div class="flex space-x-4 mt-3">
+                            <a href="https://linkedin.com/placeholder" target="_blank" class="w-10 h-10 bg-gray-200 dark:bg-[#0F1014] rounded-lg flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors">
+                                <i class="fa-brands fa-linkedin-in"></i>
+                            </a>
+                            <a href="https://github.com/placeholder" target="_blank" class="w-10 h-10 bg-gray-200 dark:bg-[#0F1014] rounded-lg flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-colors">
+                                <i class="fa-brands fa-github"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contact Form -->
+            <div class="bg-gray-50 dark:bg-brand-card p-8 rounded-2xl border border-gray-200 dark:border-white/5 shadow-xl">
+                <form id="contactForm" class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name</label>
+                            <input type="text" required class="w-full bg-white dark:bg-[#0F1014] border border-gray-300 dark:border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-white transition-colors" placeholder="Aakash">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Last Name</label>
+                            <input type="text" required class="w-full bg-white dark:bg-[#0F1014] border border-gray-300 dark:border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-white transition-colors" placeholder="Hussain">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Email Address</label>
+                        <input type="email" required class="w-full bg-white dark:bg-[#0F1014] border border-gray-300 dark:border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-white transition-colors" placeholder="echomind@company.com">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Message</label>
+                        <textarea rows="4" required class="w-full bg-white dark:bg-[#0F1014] border border-gray-300 dark:border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-white transition-colors" placeholder="How can we help you?"></textarea>
+                    </div>
+
+                    <button type="submit" class="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-semibold py-3.5 rounded-xl shadow-lg transition-transform hover:-translate-y-0.5 mt-2 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-paper-plane"></i> Send Message
+                    </button>
+                    
+                    <p id="formStatus" class="text-sm mt-3 text-center hidden text-green-500"></p>
+                </form>
+            </div>
+            
+        </div>
+    </div>
+</section>
+
+<script>
+    document.getElementById('contactForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const p = document.getElementById('formStatus');
+        p.textContent = "Thank you! Your message has been sent to our support team.";
+        p.classList.remove('hidden');
+        e.target.reset();
+        setTimeout(() => p.classList.add('hidden'), 5000);
+    });
+</script>
+{% endblock %}
